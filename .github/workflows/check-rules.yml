@@ -1,0 +1,30 @@
+name: Check fishing rules
+on:
+  schedule:
+    - cron: "0 14 * * *"   # daily, 14:00 UTC (early morning in California)
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        continue-on-error: true
+        run: python3 check_rules.py
+      - name: Open an issue if something changed
+        if: hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --title "Fishing rule pages changed $(date +%F)" --body-file report.md --assignee "${{ github.repository_owner }}"
+      - name: Save snapshots
+        run: |
+          git config user.name "rule-checker"
+          git config user.email "actions@users.noreply.github.com"
+          git add snapshots
+          git diff --cached --quiet || (git commit -m "Update snapshots" && git push)
+      - name: Report a failed check
+        if: steps.run.outcome == 'failure'
+        run: exit 1
